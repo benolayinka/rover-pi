@@ -1,13 +1,14 @@
 {
   "name": "rover-pi",
-  "version": "1.0.0",
-  "description": "",
+  "version": "2.0.0",
+  "description": "Traxxas-Rover mit Raspberry Pi: eigener WLAN-Hotspot, Live-Video per WebRTC und Steuerung im Handy-Browser",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test-motors": "node tools/test-motors.js",
+    "calibrate": "node tools/calibrate-esc.js"
   },
-  "keywords": [],
-  "author": "",
+  "author": "Ben Olayinka",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
@@ -15,5 +16,6 @@
     "johnny-five": "^2.1.0",
     "serialport": "^13.0.0",
     "ws": "^8.23.1"
-  }
+  },
+  "private": true
 }

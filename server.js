@@ -50,7 +50,7 @@ async function connectBoard() {
   console.log('Arduino an', portPath);
   // Auf dem Mac empfängt serialport unter Node 26 nichts → eigener Port
   // eigener Port statt serialport: johnny-five lädt sonst seine alte, ungebaute serialport@8
-  const port = require('./rawport')(portPath);
+  const port = require('./lib/rawport')(portPath);
   // firmata-io direkt: das Paket "firmata" würde die alte serialport@8 laden
   const Firmata = require('firmata-io')(null);
   const board = new five.Board({ io: new Firmata(port), repl: false, debug: false, timeout: 15000 });

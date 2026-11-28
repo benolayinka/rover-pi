@@ -1,6 +1,6 @@
 // Kalibrierung für Traxxas-Regler (XL-5 / VXL), geführt mit Enter-Taste.
 // Bringt dem Regler Neutral, Vollgas und Rückwärts neu bei.
-// RÄDER HOCHBOCKEN!   Der Rover-Server muss vorher gestoppt sein.   Start: node calibrate-esc.js
+// RÄDER HOCHBOCKEN!   Der Rover-Server muss vorher gestoppt sein.   Start: node tools/calibrate-esc.js
 const readline = require('readline');
 const five = require('johnny-five');
 const { SerialPort } = require('serialport');
@@ -15,7 +15,7 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
     if (!p) { console.error('Kein Arduino gefunden'); process.exit(1); }
     path = p.path.replace('/dev/tty.', '/dev/cu.');
   }
-  const port = require('./rawport')(path);
+  const port = require('../lib/rawport')(path);
   // firmata-io direkt: das Paket "firmata" würde die alte serialport@8 laden
   const Firmata = require('firmata-io')(null);
   const board = new five.Board({ io: new Firmata(port), repl: false, debug: false, timeout: 15000 });
