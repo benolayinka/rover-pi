@@ -1,0 +1,25 @@
+# MediaMTX: Pi-Kamera → WebRTC direkt ins Handy (geringe Latenz, kein Janus, kein Internet nötig)
+logLevel: info
+api: yes
+apiAddress: 127.0.0.1:9997
+
+rtsp: no
+rtmp: no
+hls: no
+srt: no
+
+webrtc: yes
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+# Hotspot-IP von NetworkManager, damit das Handy den Pi direkt findet
+webrtcAdditionalHosts: [10.42.0.1]
+webrtcICEServers2: []
+
+paths:
+  cam:
+    source: rpiCamera
+    rpiCameraWidth: 1280
+    rpiCameraHeight: 720
+    rpiCameraFPS: 30
+    rpiCameraBitrate: 2500000
+    rpiCameraIDRPeriod: 30
