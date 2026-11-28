@@ -18,7 +18,7 @@ Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──USB──▶  Arduin
 
 | Teil | Details |
 |---|---|
-| Auto | Traxxas mit Traxxas-Regler (XL-5 / VXL) und Lenkservo |
+| Auto | Traxxas mit XL-5-Regler und Lenkservo |
 | Raspberry Pi | Pi 3 / 3B+ mit Raspberry Pi OS Lite 64-bit (Trixie) |
 | Kamera | Pi-Kamera am Flachbandkabel (getestet: v1, OV5647) |
 | Arduino | Nano (CH340-Klon, alter Bootloader) mit StandardFirmata |
@@ -34,7 +34,9 @@ Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──USB──▶  Arduin
 Der Lenkservo bekommt seinen Strom (rot) vom Spannungsregler im Regler (BEC), **nicht** von den 5 V des Arduino.
 Der Arduino hängt per USB am Pi.
 
-<!-- Foto der Verkabelung: docs/verkabelung.jpg -->
+<img src="docs/verkabelung.jpg" width="420" alt="Verkabelung: Arduino Nano auf dem Traxxas, blaues Kabel = Regler (D3), braunes Kabel = Lenkservo (D2)">
+
+*Arduino Nano auf dem Chassis, darunter der XL-5-Regler. Blau = Regler-Signal (D3), braun = Lenkservo-Signal (D2).*
 
 ## Bedienung
 
