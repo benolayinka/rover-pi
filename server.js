@@ -65,11 +65,12 @@ async function connectBoard() {
   board.on('exit', () => { boardReady = false; });
 }
 
-const escUs = us => { lastSentUs = us; if (esc) esc.to(Math.round((us - 1000) / 1000 * 180)); };
+const escUs = us => { if (process.env.DEBUG && us !== lastSentUs) console.log(new Date().toISOString().slice(11,23), "ESC", Math.round(us)); lastSentUs = us; if (esc) esc.to(Math.round((us - 1000) / 1000 * 180)); };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function setSteering(x) { // x: -1 … 1
   if (!steer) return;
+  if (process.env.DEBUG && Math.abs(x - (setSteering.last ?? 0)) > 0.2) { console.log(new Date().toISOString().slice(11,23), "LENK", x.toFixed(2)); setSteering.last = x; }
   if (config.invertSteering) x = -x;
   steer.to(clamp(90 + config.steeringTrim + x * config.steeringRange, 0, 180));
 }
