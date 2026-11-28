@@ -32,8 +32,13 @@
   .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--accent); opacity: .9; }
   .hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); width: 100%; text-align: center; color: rgba(255,255,255,.6); font-size: 14px; pointer-events: none; }
 
-  #rotate { display: none; position: fixed; inset: 0; z-index: 20; background: #000; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
-  @media (orientation: portrait) and (max-width: 700px) { #rotate { display: grid; } }
+  /* Hochformat: Video oben (16:9), Steuerung darunter */
+  @media (orientation: portrait) {
+    #video, #novideo { bottom: auto; height: 56.25vw; top: max(0px, env(safe-area-inset-top)); }
+    .stick { top: calc(56.25vw + env(safe-area-inset-top)); background: #0d0d0d; }
+    #left { border-right: 1px solid #222; }
+    .hint { top: 24px; bottom: auto; font-size: 15px; }
+  }
 
   #settings { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; touch-action: pan-y; }
   #settings.open { display: block; }
@@ -71,8 +76,6 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
   </div>
-
-  <div id="rotate"><div><div style="font-size:48px">📱↻</div>Handy quer halten</div></div>
 
   <div id="settings">
     <div id="sheet">
