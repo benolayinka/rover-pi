@@ -15,9 +15,11 @@ apt-get install -y nodejs npm curl network-manager hostapd dnsmasq-base
 
 echo "==> Node-Abhängigkeiten"
 cd "$DIR"
-# --ignore-scripts: die alte serialport@8 von johnny-five muss nicht gebaut werden,
-# wir benutzen serialport@13 mit fertigen Binaries.
-npm install --omit=dev --ignore-scripts
+npm install --omit=dev
+
+echo "==> Hardware-PWM (Lenkservo GPIO18, Regler GPIO19)"
+grep -q '^dtoverlay=pwm-2chan' /boot/firmware/config.txt \
+  || echo 'dtoverlay=pwm-2chan,pin=18,func=2,pin2=19,func2=2' >> /boot/firmware/config.txt
 
 echo "==> MediaMTX (Kamera-Stream)"
 case "$(uname -m)" in

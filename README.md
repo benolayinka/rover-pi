@@ -1,6 +1,6 @@
 # rover-pi 👾
 
-Ein Traxxas-RC-Auto mit Raspberry Pi und Arduino, das man im Handy-Browser fährt:
+Ein Traxxas-RC-Auto mit Raspberry Pi, das man im Handy-Browser fährt:
 Der Pi macht sein eigenes WLAN auf, zeigt das Kamerabild live und nimmt die Steuerbefehle entgegen.
 Es braucht weder Internet noch eine App oder einen Server in der Cloud.
 
@@ -9,7 +9,7 @@ Das ist der Nachfolger von [rover-client](https://github.com/benolayinka/rover-c
 [robot-static](https://github.com/benolayinka/robot-static), die über einen Remote-Server mit Janus liefen.
 
 ```
-Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──USB──▶  Arduino Nano (Firmata)  ──▶  Lenkservo + Regler (ESC)
+Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──Hardware-PWM (GPIO18/19)──▶  Lenkservo + Regler (ESC)
    ▲                         │
    └──── Video (WebRTC) ◀────┘ Pi-Kamera → MediaMTX
 ```
@@ -21,22 +21,29 @@ Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──USB──▶  Arduin
 | Auto | Traxxas mit XL-5-Regler und Lenkservo |
 | Raspberry Pi | Pi 3 / 3B+ mit Raspberry Pi OS Lite 64-bit (Trixie) |
 | Kamera | Pi-Kamera am Flachbandkabel (getestet: v1, OV5647) |
-| Arduino | Nano (CH340-Klon, alter Bootloader) mit StandardFirmata |
 
 ### Verkabelung
 
-| Arduino | Ziel | Kabelfarbe |
-|---|---|---|
-| D2 | Signal Lenkservo | braun |
-| D3 | Signal Regler (ESC) | blau |
-| GND | GND von Regler / Servo | |
+| Kabel | Ziel | Pi-Pin | GPIO |
+|---|---|---|---|
+| braun | Signal Lenkservo | Pin 12 | GPIO18 (PWM-Kanal 0) |
+| schwarz | GND Lenkservo | Pin 14 | GND |
+| blau | Signal Regler (ESC) | Pin 35 | GPIO19 (PWM-Kanal 1) |
+| schwarz | GND Regler | Pin 34 | GND |
 
-Der Lenkservo bekommt seinen Strom (rot) vom Spannungsregler im Regler (BEC), **nicht** von den 5 V des Arduino.
-Der Arduino hängt per USB am Pi.
+Der Lenkservo bekommt seinen Strom (rot) vom Spannungsregler im Regler (BEC). **Kein rotes Kabel an den Pi!**
+Die Signale kommen von der Hardware-PWM des Pi, deshalb schwanken sie nicht, auch wenn der Pi gerade Video streamt.
+Dafür braucht es diese Zeile in `/boot/firmware/config.txt` (trägt `setup.sh` ein):
 
-<img src="docs/verkabelung.jpg" width="420" alt="Verkabelung: Arduino Nano auf dem Traxxas, blaues Kabel = Regler (D3), braunes Kabel = Lenkservo (D2)">
+```
+dtoverlay=pwm-2chan,pin=18,func=2,pin2=19,func2=2
+```
 
-*Arduino Nano auf dem Chassis, darunter der XL-5-Regler. Blau = Regler-Signal (D3), braun = Lenkservo-Signal (D2).*
+<img src="docs/verkabelung.jpg" width="420" alt="Verkabelung am Raspberry Pi 3: blau + schwarz = Regler (Pin 35/34), braun + schwarz = Lenkservo (Pin 12/14)">
+
+*Pi 3 auf dem Chassis. Blau = Regler-Signal (Pin 35), braun = Lenkservo-Signal (Pin 12), schwarz = GND.*
+
+Bis November 2026 lief die Steuerung über einen Arduino Nano mit Firmata. Den braucht es nicht mehr.
 
 ## Bedienung
 
@@ -73,8 +80,6 @@ Das Setup installiert:
 - **hostapd und dnsmasq** für den eigenen Hotspot (`rover-ap.service`)
 - **`rover-wifi-fallback.service`**: Dieser Dienst wartet beim Start 30 s auf ein bekanntes WLAN und startet sonst den Hotspot.
 
-Den Arduino einmalig mit **StandardFirmata** flashen (Arduino IDE: *Datei → Beispiele → Firmata → StandardFirmata*).
-Bei einem Nano-Klon das Board *Arduino Nano* mit Prozessor *ATmega328P (Old Bootloader)* wählen.
 
 ## Lokal entwickeln
 
@@ -92,16 +97,16 @@ Mit dem Handy im selben WLAN öffnet man `http://<IP-des-Macs>:8080`.
 
 | Befehl | Zweck |
 |---|---|
-| `node tools/test-motors.js` | Kurzer Motortest: lenkt nach links/rechts, fährt 2 s vor und 2 s zurück (**Räder hochbocken!**) |
-| `node tools/calibrate-esc.js` | Führt Schritt für Schritt durch die Kalibrierung des Traxxas-Reglers |
+| `sudo node tools/test-motors.js` | Kurzer Motortest: lenkt nach links/rechts, fährt 2 s vor und 2 s zurück (**Räder hochbocken!**) |
+| `sudo node tools/calibrate-esc.js` | Führt Schritt für Schritt durch die Kalibrierung des Traxxas-Reglers |
 
-Vorher den Rover-Server stoppen (`sudo systemctl stop rover`), weil sonst der Arduino belegt ist.
+Vorher den Rover-Server stoppen (`sudo systemctl stop rover`), weil er sonst gleichzeitig Signale schickt.
 
 ## Aufbau
 
 ```
-server.js            Webseite, WebSocket-Steuerung, Arduino (johnny-five), Einstellungen
-lib/rawport.js       Serieller Port ohne native serialport-Bindings (Mac + Pi)
+server.js            Webseite, WebSocket-Steuerung, Einstellungen
+lib/pwm.js           Hardware-PWM vom Pi (sysfs) für Lenkservo und Regler
 public/              Handy-Seite (Video, Joysticks, Einstellungen), ohne externe Abhängigkeiten
 pi/                  Setup-Skript, MediaMTX-Konfiguration, Hotspot-Skripte
 tools/               Motortest und Regler-Kalibrierung
@@ -112,5 +117,4 @@ tools/               Motortest und Regler-Kalibrierung
 - **Räder zucken beim Lenken oder der Rover fährt von selbst an:** Regler neu kalibrieren (`tools/calibrate-esc.js`). Ein Kondensator (470–1000 µF) am Servo-Anschluss hilft gegen Spannungseinbrüche.
 - **Der Pi stürzt ab oder ist langsam:** Mit `vcgencmd get_throttled` prüfen. Ist der Wert ungleich `0x0`, bekommt der Pi zu wenig Strom und braucht ein 5V-Netzteil mit mindestens 2,5 A.
 - **„Ungültiges Passwort“ beim Hotspot:** Der Hotspot von NetworkManager funktioniert mit dem WLAN-Chip vom Pi 3 nicht, deshalb nutzt das Setup hostapd. Falls ein altes Profil „rover“ auf dem Handy gespeichert ist, dieses löschen.
-- **Arduino wird nicht gefunden:** Mit `journalctl -u rover -f` nachsehen. Der Arduino erscheint als `/dev/ttyUSB0` (CH340) oder `/dev/ttyACM0`.
-- **Warum nicht das Paket `serialport`?** johnny-five bringt eine alte Version (v8) mit, die sich mit aktuellem Node nicht baut. Deshalb öffnet `lib/rawport.js` den Port direkt, und der Server benutzt `firmata-io` statt `firmata`.
+- **„Motoren“ bleibt in der App grau:** Die Hardware-PWM fehlt. Mit `ls /sys/class/pwm` prüfen. Ist dort nichts, fehlt die `dtoverlay`-Zeile in `/boot/firmware/config.txt` oder der Neustart danach.

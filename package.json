@@ -5,16 +5,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test-motors": "node tools/test-motors.js",
-    "calibrate": "node tools/calibrate-esc.js"
+    "test-motors": "sudo node tools/test-motors.js",
+    "calibrate": "sudo node tools/calibrate-esc.js"
   },
   "author": "Ben Olayinka",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "firmata-io": "^2.3.0",
-    "johnny-five": "^2.1.0",
-    "serialport": "^13.0.0",
     "ws": "^8.23.1"
   },
   "private": true

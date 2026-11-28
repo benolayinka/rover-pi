@@ -1,12 +1,10 @@
 // Rover-Server: liefert die Handy-Seite, empfängt Steuerbefehle per WebSocket
-// und steuert den Traxxas über Arduino/Firmata. Läuft auf dem Pi (und zum Testen auf dem Mac).
+// und steuert den Traxxas direkt über die Hardware-PWM vom Pi. Läuft auf dem Pi (und zum Testen auf dem Mac).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { WebSocketServer } = require('ws');
-const five = require('johnny-five');
-const { SerialPort } = require('serialport');
 
 const PORT = Number(process.env.PORT) || (process.platform === 'linux' ? 80 : 8080);
 const CONFIG_FILE = path.join(__dirname, 'config.json');
@@ -34,46 +32,25 @@ function deepMerge(a, b) {
   return a;
 }
 
-// ---------- Hardware (Pins aus rover-client/robots/Traxxas.js) ----------
-const PIN_STEERING = 2, PIN_ESC = 3, NEUTRAL = 1500;
-let steer = null, esc = null, boardReady = false;
+// ---------- Hardware: Hardware-PWM vom Pi (lib/pwm.js) ----------
+const pwm = require('./lib/pwm');
+const NEUTRAL = pwm.NEUTRAL;
+let boardReady = false;
 let lastSentUs = NEUTRAL, lastDir = 0, reverseArmed = false, reverseTimer = null;
 
-async function connectBoard() {
-  let portPath = process.env.ARDUINO_PORT;
-  if (!portPath) {
-    const ports = await SerialPort.list();
-    const p = ports.find(p => /usbmodem|usbserial|wchusb|ttyACM|ttyUSB/i.test(p.path));
-    if (!p) { console.log('Kein Arduino gefunden, neuer Versuch in 3 s'); return setTimeout(connectBoard, 3000); }
-    portPath = p.path.replace('/dev/tty.', '/dev/cu.');
-  }
-  console.log('Arduino an', portPath);
-  // Auf dem Mac empfängt serialport unter Node 26 nichts → eigener Port
-  // eigener Port statt serialport: johnny-five lädt sonst seine alte, ungebaute serialport@8
-  const port = require('./lib/rawport')(portPath);
-  // firmata-io direkt: das Paket "firmata" würde die alte serialport@8 laden
-  const Firmata = require('firmata-io')(null);
-  const board = new five.Board({ io: new Firmata(port), repl: false, debug: false, timeout: 15000 });
-  board.on('ready', () => {
-    steer = new five.Servo({ pin: PIN_STEERING, pwmRange: [1000, 2000] });
-    esc = new five.Servo({ pin: PIN_ESC, pwmRange: [1000, 2000] });
-    boardReady = true;
-    neutral();
-    console.log('Firmata bereit ✔');
-    broadcastStatus();
-  });
-  board.on('error', e => { console.error('Board-Fehler:', e.message); boardReady = false; broadcastStatus(); });
-  board.on('exit', () => { boardReady = false; });
+function initPwm() {
+  try { boardReady = pwm.init(); } catch (e) { console.error('PWM-Fehler:', e.message); }
+  console.log(boardReady ? 'Hardware-PWM bereit ✔ ' + pwm.chip : 'Keine Hardware-PWM gefunden (Mac oder dtoverlay fehlt) – Steuerung nur simuliert');
 }
 
-const escUs = us => { if (process.env.DEBUG && us !== lastSentUs) console.log(new Date().toISOString().slice(11,23), "ESC", Math.round(us)); lastSentUs = us; if (esc) esc.to(Math.round((us - 1000) / 1000 * 180)); };
+const escUs = us => { if (process.env.DEBUG && us !== lastSentUs) console.log(new Date().toISOString().slice(11,23), "ESC", Math.round(us)); lastSentUs = us; pwm.us(pwm.ESC, us); };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function setSteering(x) { // x: -1 … 1
-  if (!steer) return;
   if (process.env.DEBUG && Math.abs(x - (setSteering.last ?? 0)) > 0.2) { console.log(new Date().toISOString().slice(11,23), "LENK", x.toFixed(2)); setSteering.last = x; }
   if (config.invertSteering) x = -x;
-  steer.to(clamp(90 + config.steeringTrim + x * config.steeringRange, 0, 180));
+  const deg = clamp(90 + config.steeringTrim + x * config.steeringRange, 0, 180);
+  pwm.us(pwm.STEERING, 1000 + deg / 180 * 1000);
 }
 
 // y: -1 … 1. Traxxas-ESC: nach Vorwärts ist das erste Rückwärts nur Bremse.
@@ -194,7 +171,8 @@ wss.on('connection', ws => {
 
 server.listen(PORT, () => {
   console.log(`Rover-Seite: http://localhost:${PORT}`);
-  connectBoard().catch(e => { console.error('Arduino-Fehler:', e.message); setTimeout(connectBoard, 3000); });
+  initPwm();
+  neutral();
   setTimeout(applyVideo, 3000);
 });
 process.on('SIGINT', () => { neutral(); setTimeout(() => process.exit(0), 200); });
