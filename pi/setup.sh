@@ -11,7 +11,7 @@ PASS="${PASS:-goodrobot}"
 
 echo "==> Pakete"
 apt-get update
-apt-get install -y nodejs npm curl network-manager
+apt-get install -y nodejs npm curl network-manager hostapd dnsmasq-base
 
 echo "==> Node-Abhängigkeiten"
 cd "$DIR"
@@ -62,14 +62,24 @@ systemctl daemon-reload
 systemctl enable --now mediamtx rover
 
 echo "==> Hotspot ($SSID)"
+# hostapd statt NetworkManager-Hotspot: der Pi-3-WLAN-Chip schafft die Anmeldung
+# mit dem NM-Hotspot nicht ("ungültiges Passwort" auf dem Handy)
 nmcli con delete rover-hotspot 2>/dev/null || true
-nmcli con add type wifi ifname wlan0 con-name rover-hotspot autoconnect yes ssid "$SSID" \
-  802-11-wireless.mode ap 802-11-wireless.band bg \
-  ipv4.method shared ipv4.addresses 10.42.0.1/24 \
-  wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PASS" \
-  connection.autoconnect no
-# Hotspot nur, wenn beim Start kein bekanntes WLAN da ist
+systemctl disable --now hostapd 2>/dev/null || true
+install -m 755 "$DIR/pi/start-ap.sh" /usr/local/bin/rover-start-ap
+install -m 755 "$DIR/pi/write-ap-conf.sh" /usr/local/bin/rover-write-ap-conf
 install -m 755 "$DIR/pi/wifi-fallback.sh" /usr/local/bin/rover-wifi-fallback
+rover-write-ap-conf "$SSID" "$PASS"
+cat > /etc/systemd/system/rover-ap.service <<EOF
+[Unit]
+Description=Rover: eigener WLAN-Hotspot (hostapd)
+After=NetworkManager.service
+[Service]
+ExecStart=/usr/local/bin/rover-start-ap
+Restart=on-failure
+RestartSec=3
+EOF
+# Hotspot nur, wenn beim Start kein bekanntes WLAN da ist
 cat > /etc/systemd/system/rover-wifi-fallback.service <<EOF
 [Unit]
 Description=Rover: Hotspot, wenn kein bekanntes WLAN da ist
@@ -83,9 +93,6 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
 systemctl enable rover-wifi-fallback
-# Name statt IP: http://rover.lan
-mkdir -p /etc/NetworkManager/dnsmasq-shared.d
-echo "address=/rover.lan/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/rover.conf
 
 # Server-Einstellungen mit dem Hotspot abgleichen
 node -e "

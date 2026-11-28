@@ -112,16 +112,14 @@ function applyVideo() {
 }
 
 // ---------- Hotspot (NetworkManager, nur auf dem Pi) ----------
-function applyHotspot(cb) {
-  if (!IS_PI) return cb && cb();
+function applyHotspot() {
+  if (!IS_PI) return;
   const { ssid, password } = config.hotspot;
-  // kurz verzögert, damit die Antwort noch beim Handy ankommt
-  setTimeout(() => execFile('nmcli', ['con', 'modify', 'rover-hotspot',
-    '802-11-wireless.ssid', ssid, 'wifi-sec.psk', password], err => {
-    if (err) return console.error('nmcli:', err.message);
-    execFile('nmcli', ['con', 'up', 'rover-hotspot'], () => {});
-  }), 1000);
-  cb && cb();
+  execFile('/usr/local/bin/rover-write-ap-conf', [ssid, password], err => {
+    if (err) return console.error('Hotspot-Konfig:', err.message);
+    // läuft der Hotspot gerade, neu starten (kurz verzögert, damit die Antwort noch ankommt)
+    setTimeout(() => execFile('systemctl', ['try-restart', 'rover-ap'], () => {}), 1000);
+  });
 }
 
 // ---------- HTTP ----------
