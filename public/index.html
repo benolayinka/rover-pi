@@ -26,11 +26,21 @@
 
   .stick { position: fixed; bottom: 0; top: 0; width: 50%; z-index: 2; }
   #left { left: 0; } #right { right: 0; }
-  .base { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.2); display: none; }
-  .base.v { width: 70px; height: 180px; margin: -90px 0 0 -35px; border-radius: 35px; }
-  .base.h { width: 180px; height: 70px; margin: -35px 0 0 -90px; border-radius: 35px; }
-  .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--accent); opacity: .9; }
-  .hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); width: 100%; text-align: center; color: rgba(255,255,255,.6); font-size: 14px; pointer-events: none; }
+  /* Schienen: immer sichtbar, unten in jeder Hälfte */
+  .base { position: absolute; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px); transform: translateX(-50%); border-radius: 36px; border: 2px solid rgba(255,255,255,.45); background: rgba(0,0,0,.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); transition: border-color .15s, background .15s; pointer-events: none; }
+  .base.v { width: 72px; height: 212px; }
+  .base.h { width: 212px; height: 72px; }
+  .base.active { border-color: var(--accent); background: rgba(0,0,0,.6); }
+  .base::before { content: ""; position: absolute; background: rgba(255,255,255,.25); }
+  .base.v::before { left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; }
+  .base.h::before { top: 14px; bottom: 14px; left: 50%; width: 2px; margin-left: -1px; }
+  .arrow { position: absolute; color: rgba(255,255,255,.6); font-size: 14px; line-height: 1; }
+  .base.v .arrow.a { top: 10px; left: 50%; transform: translateX(-50%); }
+  .base.v .arrow.b { bottom: 10px; left: 50%; transform: translateX(-50%); }
+  .base.h .arrow.a { left: 10px; top: 50%; transform: translateY(-50%); }
+  .base.h .arrow.b { right: 10px; top: 50%; transform: translateY(-50%); }
+  .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  .hint { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); width: 100%; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; font-weight: 600; letter-spacing: .04em; pointer-events: none; text-shadow: 0 1px 3px #000; }
 
 
   #settings { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; touch-action: pan-y; }
@@ -54,8 +64,8 @@
   <iframe id="video" allow="autoplay; fullscreen" title="Kamera"></iframe>
   <div id="novideo"><div>Kein Video im Testmodus.<br>Auf dem Pi erscheint hier die Kamera.</div></div>
 
-  <div id="left" class="stick"><div class="base v"><div class="knob"></div></div><div class="hint">Gas</div></div>
-  <div id="right" class="stick"><div class="base h"><div class="knob"></div></div><div class="hint">Lenkung</div></div>
+  <div id="left" class="stick"><div class="base v"><span class="arrow a">▲</span><span class="arrow b">▼</span><div class="knob"></div></div><div class="hint">Gas</div></div>
+  <div id="right" class="stick"><div class="base h"><span class="arrow a">◀</span><span class="arrow b">▶</span><div class="knob"></div></div><div class="hint">Lenkung</div></div>
 
   <div id="hud">
     <div class="pill"><i class="dot" id="dotWs"></i>Verbindung</div>
@@ -129,30 +139,29 @@ $('take').onclick = () => ws.readyState === 1 && ws.send(JSON.stringify({ type: 
 
 // ---------- Joysticks ----------
 const state = { x: 0, y: 0 };
+// Irgendwo in die Hälfte tippen und ziehen; der Knopf in der Schiene zeigt den Ausschlag
 function stick(zoneId, axis) {
-  const zone = $(zoneId), base = zone.querySelector('.base'), knob = zone.querySelector('.knob'), hint = zone.querySelector('.hint');
-  const R = 60; let id = null, ox = 0, oy = 0;
+  const zone = $(zoneId), base = zone.querySelector('.base'), knob = zone.querySelector('.knob');
+  const R = 70; let id = null, ox = 0, oy = 0;
+  const clampR = v => Math.max(-R, Math.min(R, v));
   zone.addEventListener('pointerdown', e => {
     if (id !== null) return;
     id = e.pointerId; zone.setPointerCapture(id);
     ox = e.clientX; oy = e.clientY;
-    base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.style.display = 'block'; hint.style.display = 'none';
-    move(e);
+    base.classList.add('active');
   });
-  const move = e => {
+  zone.addEventListener('pointermove', e => {
     if (e.pointerId !== id) return;
-    let dx = axis === 'x' ? clampR(e.clientX - ox) : 0;
-    let dy = axis === 'y' ? clampR(e.clientY - oy) : 0;
+    const dx = axis === 'x' ? clampR(e.clientX - ox) : 0;
+    const dy = axis === 'y' ? clampR(e.clientY - oy) : 0;
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     if (axis === 'x') state.x = dx / R; else state.y = -dy / R;
-  };
-  const clampR = v => Math.max(-R, Math.min(R, v));
+  });
   const end = e => {
     if (e.pointerId !== id) return;
-    id = null; base.style.display = 'none'; hint.style.display = ''; knob.style.transform = '';
+    id = null; base.classList.remove('active'); knob.style.transform = '';
     if (axis === 'x') state.x = 0; else state.y = 0;
   };
-  zone.addEventListener('pointermove', move);
   zone.addEventListener('pointerup', end);
   zone.addEventListener('pointercancel', end);
 }
