@@ -15,8 +15,10 @@ const ask = q => new Promise(r => { const rl = readline.createInterface({ input:
     if (!p) { console.error('Kein Arduino gefunden'); process.exit(1); }
     path = p.path.replace('/dev/tty.', '/dev/cu.');
   }
-  const port = process.platform === 'darwin' ? require('./rawport')(path) : new SerialPort({ path, baudRate: 57600 });
-  const board = new five.Board({ port, repl: false, debug: false, timeout: 15000 });
+  const port = require('./rawport')(path);
+  // firmata-io direkt: das Paket "firmata" würde die alte serialport@8 laden
+  const Firmata = require('firmata-io')(null);
+  const board = new five.Board({ io: new Firmata(port), repl: false, debug: false, timeout: 15000 });
 
   board.on('ready', async () => {
     const esc = new five.Servo({ pin: PIN_ESC, pwmRange: [1000, 2000] });

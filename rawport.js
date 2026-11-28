@@ -2,7 +2,7 @@
 const fs = require('fs'), { execSync } = require('child_process'), { Duplex } = require('stream');
 module.exports = function rawPort(path, baud = 57600) {
   const fd = fs.openSync(path, fs.constants.O_RDWR | fs.constants.O_NOCTTY | fs.constants.O_NONBLOCK);
-  execSync(`stty -f ${path} ${baud} raw -echo clocal -crtscts`);
+  execSync(`stty ${process.platform === "darwin" ? "-f" : "-F"} ${path} ${baud} raw -echo clocal -crtscts`);
   const s = new Duplex({
     read() {},
     write(chunk, enc, cb) { try { fs.writeSync(fd, chunk); cb(); } catch (e) { cb(e); } },

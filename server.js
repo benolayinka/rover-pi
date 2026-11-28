@@ -49,10 +49,11 @@ async function connectBoard() {
   }
   console.log('Arduino an', portPath);
   // Auf dem Mac empfängt serialport unter Node 26 nichts → eigener Port
-  const port = process.platform === 'darwin'
-    ? require('./rawport')(portPath)
-    : new SerialPort({ path: portPath, baudRate: 57600 });
-  const board = new five.Board({ port, repl: false, debug: false, timeout: 15000 });
+  // eigener Port statt serialport: johnny-five lädt sonst seine alte, ungebaute serialport@8
+  const port = require('./rawport')(portPath);
+  // firmata-io direkt: das Paket "firmata" würde die alte serialport@8 laden
+  const Firmata = require('firmata-io')(null);
+  const board = new five.Board({ io: new Firmata(port), repl: false, debug: false, timeout: 15000 });
   board.on('ready', () => {
     steer = new five.Servo({ pin: PIN_STEERING, pwmRange: [1000, 2000] });
     esc = new five.Servo({ pin: PIN_ESC, pwmRange: [1000, 2000] });
@@ -195,7 +196,7 @@ wss.on('connection', ws => {
 
 server.listen(PORT, () => {
   console.log(`Rover-Seite: http://localhost:${PORT}`);
-  connectBoard();
+  connectBoard().catch(e => { console.error('Arduino-Fehler:', e.message); setTimeout(connectBoard, 3000); });
   setTimeout(applyVideo, 3000);
 });
 process.on('SIGINT', () => { neutral(); setTimeout(() => process.exit(0), 200); });
