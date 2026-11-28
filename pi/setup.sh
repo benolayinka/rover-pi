@@ -67,7 +67,22 @@ nmcli con add type wifi ifname wlan0 con-name rover-hotspot autoconnect yes ssid
   802-11-wireless.mode ap 802-11-wireless.band bg \
   ipv4.method shared ipv4.addresses 10.42.0.1/24 \
   wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$PASS" \
-  connection.autoconnect-priority 100
+  connection.autoconnect no
+# Hotspot nur, wenn beim Start kein bekanntes WLAN da ist
+install -m 755 "$DIR/pi/wifi-fallback.sh" /usr/local/bin/rover-wifi-fallback
+cat > /etc/systemd/system/rover-wifi-fallback.service <<EOF
+[Unit]
+Description=Rover: Hotspot, wenn kein bekanntes WLAN da ist
+After=NetworkManager.service
+Wants=NetworkManager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rover-wifi-fallback
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable rover-wifi-fallback
 # Name statt IP: http://rover.lan
 mkdir -p /etc/NetworkManager/dnsmasq-shared.d
 echo "address=/rover.lan/10.42.0.1" > /etc/NetworkManager/dnsmasq-shared.d/rover.conf
@@ -78,9 +93,8 @@ const f='$DIR/config.json',fs=require('fs');let c={};try{c=JSON.parse(fs.readFil
 c.hotspot={ssid:'$SSID',password:'$PASS'};fs.writeFileSync(f,JSON.stringify(c,null,2))"
 
 echo
-echo "Fertig! Nach einem Neustart macht der Pi den Hotspot auf:"
-echo "   WLAN: $SSID   Passwort: $PASS"
-echo "   Dann im Handy öffnen: http://10.42.0.1  (oder http://rover.lan)"
+echo "Fertig! Beim Start sucht der Pi 30 s lang ein bekanntes WLAN:"
+echo "   gefunden → http://rover.local"
+echo "   nicht gefunden → eigener Hotspot  WLAN: $SSID  Passwort: $PASS  →  http://10.42.0.1"
 echo
 echo "Jetzt neu starten:  sudo reboot"
-echo "(SSH übers Heim-WLAN geht danach nicht mehr – verbinde den Mac mit dem Hotspot: ssh <user>@10.42.0.1)"
