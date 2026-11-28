@@ -26,22 +26,37 @@
 
   .stick { position: fixed; bottom: 0; top: 0; width: 50%; z-index: 2; }
   #left { left: 0; } #right { right: 0; }
-  /* Schienen: immer sichtbar, unten in jeder Hälfte */
-  .base { position: absolute; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px); transform: translateX(-50%); border-radius: 36px; border: 2px solid transparent; background: transparent; transition: border-color .15s, background .15s; pointer-events: none; }
-  .base.v { width: 72px; height: 212px; }
-  .base.h { width: 212px; height: 72px; }
-  .base.active { border-color: rgba(255,255,255,.5); background: rgba(0,0,0,.45); }
-  .base::before, .arrow { opacity: 0; transition: opacity .15s; }
-  .base.active::before, .base.active .arrow { opacity: 1; }
-  .base::before { content: ""; position: absolute; background: rgba(255,255,255,.25); }
-  .base.v::before { left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; }
-  .base.h::before { top: 14px; bottom: 14px; left: 50%; width: 2px; margin-left: -1px; }
-  .arrow { position: absolute; color: rgba(255,255,255,.6); font-size: 14px; line-height: 1; }
-  .base.v .arrow.a { top: 10px; left: 50%; transform: translateX(-50%); }
-  .base.v .arrow.b { bottom: 10px; left: 50%; transform: translateX(-50%); }
-  .base.h .arrow.a { left: 10px; top: 50%; transform: translateY(-50%); }
-  .base.h .arrow.b { right: 10px; top: 50%; transform: translateY(-50%); }
-  .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+  /* Joysticks: in Ruhe nur gelber Knopf mit kleinen Pfeilen; beim Anfassen erscheint die Schiene */
+  .base { --cy: calc(max(24px, env(safe-area-inset-bottom)) + 140px); /* Mitte beider Knöpfe über dem unteren Rand */
+    position: absolute; left: 50%; bottom: var(--cy); transform: translate(-50%, 50%);
+    border-radius: 38px; border: 2px solid transparent; background: transparent;
+    transition: border-color .2s, background .2s, box-shadow .2s; pointer-events: none; }
+  .base.v { width: 76px; height: 216px; }
+  .base.h { width: 216px; height: 76px; }
+  .base.active { border-color: rgba(255,232,0,.55); background: rgba(0,0,0,.45); box-shadow: 0 0 24px rgba(255,232,0,.15); }
+  .base::before { content: ""; position: absolute; background: rgba(255,255,255,.25); opacity: 0; transition: opacity .2s; }
+  .base.v::before { left: 16px; right: 16px; top: 50%; height: 2px; margin-top: -1px; }
+  .base.h::before { top: 16px; bottom: 16px; left: 50%; width: 2px; margin-left: -1px; }
+  .base.active::before { opacity: 1; }
+
+  /* Pfeile: in Ruhe dicht am Knopf, beim Anfassen an den Enden der Schiene */
+  .arrow { position: absolute; width: 0; height: 0; border: 7px solid transparent; opacity: .85; transition: all .2s ease-out; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .base.v .arrow { left: 50%; margin-left: -7px; }
+  .base.v .arrow.a { top: calc(50% - 52px); border-bottom: 9px solid var(--accent); border-top-width: 0; }
+  .base.v .arrow.b { bottom: calc(50% - 52px); border-top: 9px solid var(--accent); border-bottom-width: 0; }
+  .base.h .arrow { top: 50%; margin-top: -7px; }
+  .base.h .arrow.a { left: calc(50% - 52px); border-right: 9px solid var(--accent); border-left-width: 0; }
+  .base.h .arrow.b { right: calc(50% - 52px); border-left: 9px solid var(--accent); border-right-width: 0; }
+  .base.v.active .arrow.a { top: 12px; } .base.v.active .arrow.b { bottom: 12px; }
+  .base.h.active .arrow.a { left: 12px; } .base.h.active .arrow.b { right: 12px; }
+  .base.active .arrow { opacity: .5; }
+
+  .knob { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff9b0 0%, var(--accent) 38%, #e0c800 100%);
+    box-shadow: 0 4px 14px rgba(0,0,0,.55), inset 0 -3px 6px rgba(0,0,0,.18), 0 0 0 4px rgba(255,232,0,.22);
+    transition: box-shadow .2s; }
+  .knob::after { content: ""; position: absolute; inset: 17px; border-radius: 50%; border: 2px solid rgba(0,0,0,.18); }
+  .base.active .knob { box-shadow: 0 6px 18px rgba(0,0,0,.6), inset 0 -3px 6px rgba(0,0,0,.18), 0 0 0 6px rgba(255,232,0,.3); }
   .hint { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); width: 100%; text-align: center; color: rgba(255,255,255,.75); font-size: 14px; font-weight: 600; letter-spacing: .04em; pointer-events: none; text-shadow: 0 1px 3px #000; }
 
 
@@ -66,8 +81,8 @@
   <iframe id="video" allow="autoplay; fullscreen" title="Kamera"></iframe>
   <div id="novideo"><div>Kein Video im Testmodus.<br>Auf dem Pi erscheint hier die Kamera.</div></div>
 
-  <div id="left" class="stick"><div class="base v"><span class="arrow a">▲</span><span class="arrow b">▼</span><div class="knob"></div></div><div class="hint">Gas</div></div>
-  <div id="right" class="stick"><div class="base h"><span class="arrow a">◀</span><span class="arrow b">▶</span><div class="knob"></div></div><div class="hint">Lenkung</div></div>
+  <div id="left" class="stick"><div class="base v"><span class="arrow a"></span><span class="arrow b"></span><div class="knob"></div></div><div class="hint">Gas</div></div>
+  <div id="right" class="stick"><div class="base h"><span class="arrow a"></span><span class="arrow b"></span><div class="knob"></div></div><div class="hint">Lenkung</div></div>
 
   <div id="hud">
     <div class="pill"><i class="dot" id="dotWs"></i>Verbindung</div>
