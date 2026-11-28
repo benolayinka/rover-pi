@@ -27,10 +27,12 @@
   .stick { position: fixed; bottom: 0; top: 0; width: 50%; z-index: 2; }
   #left { left: 0; } #right { right: 0; }
   /* Schienen: immer sichtbar, unten in jeder Hälfte */
-  .base { position: absolute; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px); transform: translateX(-50%); border-radius: 36px; border: 2px solid rgba(255,255,255,.45); background: rgba(0,0,0,.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); transition: border-color .15s, background .15s; pointer-events: none; }
+  .base { position: absolute; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom)) + 34px); transform: translateX(-50%); border-radius: 36px; border: 2px solid transparent; background: transparent; transition: border-color .15s, background .15s; pointer-events: none; }
   .base.v { width: 72px; height: 212px; }
   .base.h { width: 212px; height: 72px; }
-  .base.active { border-color: var(--accent); background: rgba(0,0,0,.6); }
+  .base.active { border-color: rgba(255,255,255,.5); background: rgba(0,0,0,.45); }
+  .base::before, .arrow { opacity: 0; transition: opacity .15s; }
+  .base.active::before, .base.active .arrow { opacity: 1; }
   .base::before { content: ""; position: absolute; background: rgba(255,255,255,.25); }
   .base.v::before { left: 14px; right: 14px; top: 50%; height: 2px; margin-top: -1px; }
   .base.h::before { top: 14px; bottom: 14px; left: 50%; width: 2px; margin-left: -1px; }
