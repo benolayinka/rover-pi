@@ -32,13 +32,6 @@
   .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--accent); opacity: .9; }
   .hint { position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); width: 100%; text-align: center; color: rgba(255,255,255,.6); font-size: 14px; pointer-events: none; }
 
-  /* Hochformat: Video oben (16:9), Steuerung darunter */
-  @media (orientation: portrait) {
-    #video, #novideo { bottom: auto; height: 56.25vw; top: max(0px, env(safe-area-inset-top)); }
-    .stick { top: calc(56.25vw + env(safe-area-inset-top)); background: #0d0d0d; }
-    #left { border-right: 1px solid #222; }
-    .hint { top: 24px; bottom: auto; font-size: 15px; }
-  }
 
   #settings { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; touch-action: pan-y; }
   #settings.open { display: block; }
