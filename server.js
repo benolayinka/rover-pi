@@ -1,6 +1,7 @@
 // Rover-Server: liefert die Handy-Seite, empfängt Steuerbefehle per WebSocket
 // und steuert den Traxxas direkt über die Hardware-PWM vom Pi. Läuft auf dem Pi (und zum Testen auf dem Mac).
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -73,19 +74,48 @@ function setThrottle(y) {
 
 function neutral() { escUs(NEUTRAL); setSteering(0); }
 
-// ---------- Video (MediaMTX, nur auf dem Pi) ----------
+// ---------- Video (MediaMTX + ffmpeg, nur auf dem Pi) ----------
+// USB-Webcam (MJPEG) → H.264 im Hardware-Encoder, Webcam-Mikro → Opus. Drehen macht der Browser (CSS), das kostet nichts.
+function webcamDevice() {
+  try {
+    const dir = '/dev/v4l/by-id';
+    const f = fs.readdirSync(dir).find(n => n.endsWith('-video-index0'));
+    if (f) return path.join(dir, f);
+  } catch {}
+  return '/dev/video1';
+}
+const AUDIO_DEV = 'plughw:CARD=Pro,DEV=0'; // EMEET SmartCam: Mikro und Lautsprecher
+
 function applyVideo() {
   if (!IS_PI) return;
   const v = config.video;
-  const body = JSON.stringify({
-    source: 'rpiCamera',
-    rpiCameraWidth: v.width, rpiCameraHeight: v.height, rpiCameraFPS: v.fps,
-    rpiCameraHFlip: v.rotate180, rpiCameraVFlip: v.rotate180,
-  });
+  const kbps = v.width >= 1920 ? 4000 : v.width >= 1280 ? 2500 : 1200;
+  const cmd = [
+    'ffmpeg -hide_banner -loglevel warning',
+    `-f v4l2 -thread_queue_size 64 -input_format mjpeg -video_size ${v.width}x${v.height} -framerate 30 -i ${webcamDevice()}`,
+    `-f alsa -thread_queue_size 64 -ac 1 -i ${AUDIO_DEV}`,
+    `-r ${Math.min(v.fps, 30)} -c:v h264_v4l2m2m -b:v ${kbps}k -g ${Math.min(v.fps, 30)} -pix_fmt yuv420p -bsf:v dump_extra=freq=keyframe`,
+    '-c:a libopus -b:a 48k -ar 48000 -application lowdelay',
+    '-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam',
+  ].join(' ');
   const req = http.request({ host: '127.0.0.1', port: 9997, path: '/v3/config/paths/patch/cam', method: 'PATCH',
     headers: { 'Content-Type': 'application/json' } }, res => res.resume());
   req.on('error', e => console.error('MediaMTX nicht erreichbar:', e.message));
-  req.end(body);
+  req.end(JSON.stringify({ runOnInit: cmd, runOnInitRestart: true }));
+}
+
+// WHEP/WHIP-Signalisierung zu MediaMTX durchreichen (/mtx/... → 127.0.0.1:8889/...).
+// So läuft alles über eine Adresse – auch über HTTPS, ohne zweites Zertifikat. Bild und Ton gehen danach direkt per UDP.
+function proxyMediaMTX(req, res, pathname) {
+  const up = http.request({ host: '127.0.0.1', port: 8889, path: pathname.slice(4) || '/', method: req.method,
+    headers: { 'Content-Type': req.headers['content-type'] || 'application/sdp' } }, r => {
+    const h = { 'Content-Type': r.headers['content-type'] || 'text/plain' };
+    if (r.headers.location) h.Location = '/mtx' + r.headers.location;
+    res.writeHead(r.statusCode, h);
+    r.pipe(res);
+  });
+  up.on('error', () => { res.writeHead(502); res.end('MediaMTX nicht erreichbar'); });
+  req.pipe(up);
 }
 
 // ---------- Hotspot (NetworkManager, nur auf dem Pi) ----------
@@ -101,8 +131,9 @@ function applyHotspot() {
 
 // ---------- HTTP ----------
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => {
+function handle(req, res) {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/mtx/')) return proxyMediaMTX(req, res, url.pathname);
   if (url.pathname === '/api/config' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ...config, isPi: IS_PI }));
@@ -135,11 +166,25 @@ const server = http.createServer((req, res) => {
     file = path.join(__dirname, 'public', 'index.html');
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
   fs.createReadStream(file).pipe(res);
-});
+}
+
+// HTTP (Port 80) für alles; HTTPS (443) zusätzlich, weil der Browser das Handy-Mikro (Gegensprechen) nur über HTTPS freigibt.
+// Das Zertifikat ist selbst signiert (pi/setup.sh legt es an) – beim ersten Mal muss man die Warnung im Browser bestätigen.
+const server = http.createServer(handle);
+const CERT_DIR = '/etc/rover';
+let secure = null;
+try {
+  secure = https.createServer({ key: fs.readFileSync(path.join(CERT_DIR, 'key.pem')), cert: fs.readFileSync(path.join(CERT_DIR, 'cert.pem')) }, handle);
+} catch {}
 
 // ---------- WebSocket: Steuerung mit Totmannschalter ----------
 // Nur ein Fahrer gleichzeitig; kommt 400 ms nichts, wird gestoppt.
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ noServer: true });
+for (const srv of [server, secure].filter(Boolean))
+  srv.on('upgrade', (req, sock, head) => {
+    if (new URL(req.url, 'http://x').pathname !== '/ws') return sock.destroy();
+    wss.handleUpgrade(req, sock, head, ws => wss.emit('connection', ws, req));
+  });
 let driver = null, deadman = null;
 
 function broadcastStatus() {
@@ -169,6 +214,7 @@ wss.on('connection', ws => {
   });
 });
 
+if (secure) secure.listen(Number(process.env.HTTPS_PORT) || 443, () => console.log('HTTPS (für Gegensprechen) bereit'));
 server.listen(PORT, () => {
   console.log(`Rover-Seite: http://localhost:${PORT}`);
   initPwm();

@@ -1,9 +1,12 @@
-# MediaMTX: Pi-Kamera → WebRTC direkt ins Handy (geringe Latenz, kein Janus, kein Internet nötig)
+# MediaMTX: USB-Webcam (Bild + Ton) → WebRTC direkt ins Handy (geringe Latenz, kein Janus, kein Internet nötig)
 logLevel: info
 api: yes
 apiAddress: 127.0.0.1:9997
 
-rtsp: no
+# RTSP nur intern: ffmpeg schickt die Webcam rein und holt das Gegensprechen raus
+rtsp: yes
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
 rtmp: no
 hls: no
 srt: no
@@ -16,10 +19,22 @@ webrtcAdditionalHosts: [10.42.0.1]
 webrtcICEServers2: []
 
 paths:
+  # Webcam: MJPEG → H.264 (Hardware-Encoder) + Mikro → Opus.
+  # server.js überschreibt runOnInit mit Auflösung/FPS aus den Einstellungen.
   cam:
-    source: rpiCamera
-    rpiCameraWidth: 1280
-    rpiCameraHeight: 720
-    rpiCameraFPS: 30
-    rpiCameraBitrate: 2500000
-    rpiCameraIDRPeriod: 30
+    runOnInit: >-
+      ffmpeg -hide_banner -loglevel warning
+      -f v4l2 -thread_queue_size 64 -input_format mjpeg -video_size 1280x720 -framerate 30 -i /dev/video1
+      -f alsa -thread_queue_size 64 -ac 1 -i plughw:CARD=Pro,DEV=0
+      -c:v h264_v4l2m2m -b:v 2500k -g 30 -pix_fmt yuv420p -bsf:v dump_extra=freq=keyframe
+      -c:a libopus -b:a 48k -ar 48000 -application lowdelay
+      -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam
+    runOnInitRestart: yes
+
+  # Gegensprechen: das Handy schickt sein Mikro per WHIP hierher, ffmpeg spielt es über den Webcam-Lautsprecher
+  talk:
+    runOnReady: >-
+      ffmpeg -hide_banner -loglevel warning -fflags nobuffer -flags low_delay
+      -rtsp_transport tcp -i rtsp://127.0.0.1:8554/talk
+      -vn -ac 2 -ar 48000 -f alsa plughw:CARD=Pro,DEV=0
+    runOnReadyRestart: yes

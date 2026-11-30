@@ -12,7 +12,13 @@
   :root { --accent: #FFE800; --bg: #000; --panel: rgba(20,20,20,.92); --text: #fff; --muted: #9a9a9a; --ok: #3ddc84; --bad: #ff4d4d; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #video, #novideo { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #video, #novideo { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; object-fit: contain; }
+  #video.rot { transform: rotate(180deg); }
+  .iconbtn.on { background: var(--accent); }
+  .iconbtn.on svg { stroke: #000; }
+  #talkBtn.on { background: var(--bad); animation: pulse 1.2s infinite; }
+  #talkBtn.on svg { stroke: #fff; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(255,77,77,.3); } }
   #novideo { display: none; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
   #hud { position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; gap: 8px; align-items: center; z-index: 5; pointer-events: none; }
   .pill { background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 999px; font-size: 14px; display: flex; align-items: center; gap: 6px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
@@ -78,7 +84,7 @@
 </style>
 </head>
 <body>
-  <iframe id="video" allow="autoplay; fullscreen" title="Kamera"></iframe>
+  <video id="video" autoplay playsinline muted></video>
   <div id="novideo"><div>Kein Video im Testmodus.<br>Auf dem Pi erscheint hier die Kamera.</div></div>
 
   <div id="left" class="stick"><div class="base v"><span class="arrow a"></span><span class="arrow b"></span><div class="knob"></div></div><div class="hint">Gas</div></div>
@@ -89,6 +95,12 @@
     <div class="pill"><i class="dot" id="dotBoard"></i>Motoren</div>
     <button id="take">Steuerung übernehmen</button>
     <div class="spacer"></div>
+    <button class="iconbtn" id="soundBtn" aria-label="Ton an/aus">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" style="display:none"/><path class="x" d="m16 9 6 6m0-6-6 6"/></svg>
+    </button>
+    <button class="iconbtn" id="talkBtn" aria-label="Gegensprechen">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8"/></svg>
+    </button>
     <button class="iconbtn" id="fsBtn" aria-label="Vollbild">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
@@ -115,7 +127,7 @@
           <option value="1280x720">1280 × 720</option>
           <option value="1920x1080">1920 × 1080</option>
         </select></label>
-      <label><span>Bilder pro Sekunde <output id="o_fps"></output></span><input type="range" id="fps" min="10" max="60" step="5"></label>
+      <label><span>Bilder pro Sekunde <output id="o_fps"></output></span><input type="range" id="fps" min="10" max="30" step="5"></label>
       <label class="check">Bild um 180° drehen <input type="checkbox" id="rotate180"></label>
 
       <h3>WLAN-Hotspot</h3>
@@ -135,14 +147,81 @@ const toast = (t, ms = 2500) => { const el = $('toast'); el.textContent = t; el.
 let cfg = {};
 fetch('api/config').then(r => r.json()).then(c => {
   cfg = c; fillSettings();
-  if (c.isPi) $('video').src = `http://${location.hostname}:8889/cam/?controls=false&muted=true&autoplay=true&playsinline=true`;
+  $('video').classList.toggle('rot', c.video.rotate180);
+  setSound(false);
+  if (c.isPi) startVideo();
   else { $('video').style.display = 'none'; $('novideo').style.display = 'grid'; }
 });
+
+// WebRTC über WHEP (Anschauen) und WHIP (Senden); die Signalisierung reicht der Server unter /mtx/ an MediaMTX durch
+async function negotiate(pc, url) {
+  await pc.setLocalDescription(await pc.createOffer());
+  // Im lokalen Netz sind die Kandidaten sofort da; nicht länger als 1,5 s warten
+  await new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok();
+    pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && ok()); setTimeout(ok, 1500); });
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/sdp' }, body: pc.localDescription.sdp });
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
+}
+
+let videoPc, videoRetry;
+async function startVideo() {
+  clearTimeout(videoRetry);
+  videoPc?.close();
+  const pc = videoPc = new RTCPeerConnection();
+  pc.addTransceiver('video', { direction: 'recvonly' });
+  pc.addTransceiver('audio', { direction: 'recvonly' });
+  pc.ontrack = e => { if ($('video').srcObject !== e.streams[0]) $('video').srcObject = e.streams[0]; };
+  const retry = () => { if (pc === videoPc) { clearTimeout(videoRetry); videoRetry = setTimeout(startVideo, 2000); } };
+  pc.onconnectionstatechange = () => ['failed', 'closed', 'disconnected'].includes(pc.connectionState) && retry();
+  try { await negotiate(pc, 'mtx/cam/whep'); } catch { retry(); }
+}
+
+// ---------- Ton vom Rover (Mikro der Webcam) ----------
+// Browser spielen Ton erst nach einem Tippen ab – darum startet das Video stumm
+let soundOn = false;
+function setSound(on) {
+  soundOn = on;
+  $('video').muted = !on || talking;
+  $('soundBtn').classList.toggle('on', on);
+  $('soundBtn').querySelector('.waves').style.display = on ? '' : 'none';
+  $('soundBtn').querySelector('.x').style.display = on ? 'none' : '';
+  if (on) $('video').play().catch(() => {});
+}
+$('soundBtn').onclick = () => setSound(!soundOn);
+
+// ---------- Gegensprechen: Handy-Mikro → Lautsprecher der Webcam ----------
+// Antippen = sprechen, nochmal antippen = aus. Solange man spricht, ist der Rover-Ton stumm (sonst pfeift es).
+let talking = false, talkPc, talkTrack;
+async function setTalk(on) {
+  if (on && !window.isSecureContext) {
+    // Das Mikro gibt es nur über https → automatisch rüberwechseln (beim ersten Mal Zertifikatswarnung bestätigen)
+    toast('Wechsle zu https fürs Mikro…');
+    setTimeout(() => location.href = 'https://' + location.hostname + '/', 600);
+    return;
+  }
+  if (on && !talkTrack) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      talkTrack = stream.getAudioTracks()[0];
+      talkPc = new RTCPeerConnection();
+      talkPc.addTransceiver(talkTrack, { direction: 'sendonly' });
+      talkPc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(talkPc?.connectionState)) { stopTalk(); toast('Gegensprechen unterbrochen'); } };
+      await negotiate(talkPc, 'mtx/talk/whip');
+    } catch (e) { stopTalk(); return toast('Mikro geht nicht: ' + e.message, 5000); }
+  }
+  talking = on;
+  if (talkTrack) talkTrack.enabled = on;
+  $('talkBtn').classList.toggle('on', on);
+  $('video').muted = !soundOn || on;
+}
+function stopTalk() { talkPc?.close(); talkPc = null; talkTrack?.stop(); talkTrack = null; talking = false; $('talkBtn').classList.remove('on'); $('video').muted = !soundOn; }
+$('talkBtn').onclick = () => setTalk(!talking);
 
 // ---------- WebSocket ----------
 let ws, isDriver = false;
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => $('dotWs').classList.add('ok');
   ws.onclose = () => { $('dotWs').classList.remove('ok'); $('dotBoard').classList.remove('ok'); setTimeout(connect, 1000); };
   ws.onmessage = e => {
@@ -240,8 +319,9 @@ function saveVideo() {
   clearTimeout(videoTimer);
   videoTimer = setTimeout(async () => {
     if (await save({ video: { width, height, fps: +$('fps').value, rotate180: $('rotate180').checked } }) && cfg.isPi) {
+      $('video').classList.toggle('rot', $('rotate180').checked);
       toast('Video startet neu…');
-      setTimeout(() => { $('video').src = $('video').src; }, 2500);
+      setTimeout(startVideo, 3000);
     }
   }, 300);
 }

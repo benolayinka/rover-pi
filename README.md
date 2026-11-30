@@ -11,7 +11,7 @@ Das ist der Nachfolger von [rover-client](https://github.com/benolayinka/rover-c
 ```
 Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──Hardware-PWM (GPIO18/19)──▶  Lenkservo + Regler (ESC)
    ▲                         │
-   └──── Video (WebRTC) ◀────┘ Pi-Kamera → MediaMTX
+   └──── Video (WebRTC) ◀────┘ USB-Webcam (Bild + Ton) → ffmpeg → MediaMTX
 ```
 
 ## Hardware
@@ -20,7 +20,7 @@ Handy (Browser)  ──WLAN──▶  Raspberry Pi 3  ──Hardware-PWM (GPIO18
 |---|---|
 | Auto | Traxxas mit XL-5-Regler und Lenkservo |
 | Raspberry Pi | Pi 3 / 3B+ mit Raspberry Pi OS Lite 64-bit (Trixie) |
-| Kamera | Pi-Kamera am Flachbandkabel (getestet: v1, OV5647) |
+| Kamera | USB-Webcam mit Mikro und Lautsprecher (getestet: EMEET SmartCam C980 Pro) |
 
 ### Verkabelung
 
@@ -118,3 +118,11 @@ tools/               Motortest und Regler-Kalibrierung
 - **Der Pi stürzt ab oder ist langsam:** Mit `vcgencmd get_throttled` prüfen. Ist der Wert ungleich `0x0`, bekommt der Pi zu wenig Strom und braucht ein 5V-Netzteil mit mindestens 2,5 A.
 - **„Ungültiges Passwort“ beim Hotspot:** Der Hotspot von NetworkManager funktioniert mit dem WLAN-Chip vom Pi 3 nicht, deshalb nutzt das Setup hostapd. Falls ein altes Profil „rover“ auf dem Handy gespeichert ist, dieses löschen.
 - **„Motoren“ bleibt in der App grau:** Die Hardware-PWM fehlt. Mit `ls /sys/class/pwm` prüfen. Ist dort nichts, fehlt die `dtoverlay`-Zeile in `/boot/firmware/config.txt` oder der Neustart danach.
+
+## Ton und Gegensprechen
+
+- 🔈 **Ton an/aus:** Damit hörst du das Mikro der Webcam. Browser spielen Ton erst nach einem Tippen ab, darum startet die Seite stumm.
+- 🎙 **Gegensprechen:** Antippen, dann geht dein Handy-Mikro auf den Lautsprecher der Webcam. Nochmal antippen schaltet es aus. Solange du sprichst, ist der Rover-Ton stumm, sonst gibt es eine Rückkopplung.
+- Das Handy-Mikro gibt der Browser nur über **https** frei: **https://rover.local** (im Hotspot: https://10.42.0.1).
+  Das Zertifikat ist selbst signiert. Beim ersten Mal musst du die Warnung bestätigen („Trotzdem besuchen“).
+- Über http geht alles andere wie bisher.

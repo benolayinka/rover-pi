@@ -11,7 +11,7 @@ PASS="${PASS:-goodrobot}"
 
 echo "==> Pakete"
 apt-get update
-apt-get install -y nodejs npm curl network-manager hostapd dnsmasq-base
+apt-get install -y nodejs npm curl network-manager hostapd dnsmasq-base ffmpeg openssl alsa-utils
 
 echo "==> Node-Abhängigkeiten"
 cd "$DIR"
@@ -33,6 +33,17 @@ echo "    $URL"
 mkdir -p /opt/mediamtx
 curl -fsSL "$URL" | tar -xz -C /opt/mediamtx mediamtx
 cp "$DIR/pi/mediamtx.yml" /opt/mediamtx/mediamtx.yml
+
+echo "==> HTTPS-Zertifikat (selbst signiert, damit das Handy-Mikro fürs Gegensprechen erlaubt ist)"
+mkdir -p /etc/rover
+[ -f /etc/rover/cert.pem ] || openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+  -keyout /etc/rover/key.pem -out /etc/rover/cert.pem -subj "/CN=rover.local" \
+  -addext "subjectAltName=DNS:rover.local,IP:10.42.0.1"
+
+echo "==> Webcam-Lautsprecher und -Mikro einpegeln"
+amixer -q -c Pro sset PCM 90% unmute 2>/dev/null || true
+amixer -q -c Pro sset Headset 75% cap 2>/dev/null || true
+alsactl store 2>/dev/null || true
 
 echo "==> Dienste"
 cat > /etc/systemd/system/mediamtx.service <<EOF
