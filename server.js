@@ -18,7 +18,7 @@ const DEFAULTS = {
   steeringRange: 45,     // max. Lenkausschlag in Grad
   invertSteering: false,
   invertThrottle: false,
-  video: { width: 1280, height: 720, fps: 30, rotate180: false },
+  video: { width: 640, height: 480, fps: 30, rotate180: false },
   hotspot: { ssid: 'rover', password: 'goodrobot' },
 };
 let config = structuredClone(DEFAULTS);
@@ -91,12 +91,13 @@ function applyVideo() {
   const v = config.video;
   const kbps = v.width >= 1920 ? 4000 : v.width >= 1280 ? 2500 : 1200;
   const cmd = [
-    'ffmpeg -hide_banner -loglevel warning',
-    `-f v4l2 -thread_queue_size 64 -input_format mjpeg -video_size ${v.width}x${v.height} -framerate 30 -i ${webcamDevice()}`,
-    `-f alsa -thread_queue_size 64 -ac 1 -i ${AUDIO_DEV}`,
-    `-r ${Math.min(v.fps, 30)} -c:v h264_v4l2m2m -b:v ${kbps}k -g ${Math.min(v.fps, 30)} -pix_fmt yuv420p -bsf:v dump_extra=freq=keyframe`,
-    '-c:a libopus -b:a 48k -ar 48000 -application lowdelay',
-    '-f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam',
+    // Kleine Puffer überall = geringe Verzögerung (gemessen: 640×480 ≈ 280 ms, 1280×720 ≈ 350 ms vom Objektiv bis zum Bildschirm)
+    'ffmpeg -hide_banner -loglevel warning -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0',
+    `-f v4l2 -thread_queue_size 4 -input_format mjpeg -video_size ${v.width}x${v.height} -framerate 30 -i ${webcamDevice()}`,
+    `-f alsa -thread_queue_size 4 -ac 1 -i ${AUDIO_DEV}`,
+    `-r ${Math.min(v.fps, 30)} -c:v h264_v4l2m2m -num_output_buffers 4 -b:v ${kbps}k -g ${Math.min(v.fps, 30)} -pix_fmt yuv420p -bsf:v dump_extra=freq=keyframe`,
+    '-c:a libopus -b:a 48k -ar 48000 -application lowdelay -frame_duration 10',
+    '-muxdelay 0 -flush_packets 1 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/cam',
   ].join(' ');
   const req = http.request({ host: '127.0.0.1', port: 9997, path: '/v3/config/paths/patch/cam', method: 'PATCH',
     headers: { 'Content-Type': 'application/json' } }, res => res.resume());
