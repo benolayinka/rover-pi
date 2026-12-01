@@ -49,7 +49,7 @@ Bis November 2026 lief die Steuerung über einen Arduino Nano mit Firmata. Den b
 
 1. Rover einschalten. Nach etwa 1½ Minuten:
    - Ist ein bekanntes WLAN in der Nähe (z. B. der Handy-Hotspot), verbindet sich der Pi damit → **http://rover.local**
-   - Sonst macht er seinen eigenen Hotspot auf: WLAN **rover**, Passwort **goodrobot** → **http://rover.lan** oder http://10.42.0.1
+   - Sonst macht er seinen eigenen Hotspot auf: WLAN **goodrobot.live**, Passwort **goodrobot.live** → **https://goodrobot.live** (echtes Zertifikat, keine Warnung)
 2. Die Seite im Handy öffnen (am besten über *Teilen → Zum Home-Bildschirm*, dann läuft sie im Vollbild).
 3. **Linker Daumen** hoch/runter = Gas, **rechter Daumen** links/rechts = Lenkung. Man kann irgendwo in die jeweilige Hälfte tippen und ziehen.
 
@@ -123,6 +123,16 @@ tools/               Motortest und Regler-Kalibrierung
 
 - 🔈 **Ton an/aus:** Damit hörst du das Mikro der Webcam. Browser spielen Ton erst nach einem Tippen ab, darum startet die Seite stumm.
 - 🎙 **Gegensprechen:** Antippen, dann geht dein Handy-Mikro auf den Lautsprecher der Webcam. Nochmal antippen schaltet es aus. Solange du sprichst, ist der Rover-Ton stumm, sonst gibt es eine Rückkopplung.
-- Das Handy-Mikro gibt der Browser nur über **https** frei: **https://rover.local** (im Hotspot: https://10.42.0.1).
-  Das Zertifikat ist selbst signiert. Beim ersten Mal musst du die Warnung bestätigen („Trotzdem besuchen“).
+- Das Handy-Mikro gibt der Browser nur über **https** frei. Im Hotspot: **https://goodrobot.live**.
+  Der Hotspot löst goodrobot.live selbst auf 10.42.0.1 auf (im öffentlichen DNS steht dasselbe, falls das Handy über Mobilfunk fragt).
+
+### Echtes Zertifikat (Let's Encrypt über Cloudflare-DNS)
+
+```
+# Token mit „Edit zone DNS“ für die Domain:
+echo 'dns_cloudflare_api_token = <TOKEN>' | sudo tee /etc/rover/cloudflare.ini && sudo chmod 600 /etc/rover/cloudflare.ini
+sudo DOMAIN=goodrobot.live bash pi/get-cert.sh
+```
+Es gilt 90 Tage und erneuert sich von selbst, wenn der Pi ab und zu Internet hat. Ohne echtes Zertifikat nimmt der Server
+ein selbst signiertes aus `setup.sh`. Das funktioniert auch, aber dann zeigt der Browser beim ersten Mal eine Warnung.
 - Über http geht alles andere wie bisher.

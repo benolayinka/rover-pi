@@ -19,7 +19,7 @@ const DEFAULTS = {
   invertSteering: false,
   invertThrottle: false,
   video: { width: 640, height: 480, fps: 30, rotate180: false },
-  hotspot: { ssid: 'rover', password: 'goodrobot' },
+  hotspot: { ssid: 'goodrobot.live', password: 'goodrobot.live' },
 };
 let config = structuredClone(DEFAULTS);
 try { config = deepMerge(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch {}
@@ -137,7 +137,7 @@ function handle(req, res) {
   if (url.pathname.startsWith('/mtx/')) return proxyMediaMTX(req, res, url.pathname);
   if (url.pathname === '/api/config' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ...config, isPi: IS_PI }));
+    return res.end(JSON.stringify({ ...config, isPi: IS_PI, httpsHost }));
   }
   if (url.pathname === '/api/config' && req.method === 'POST') {
     let body = '';
@@ -173,9 +173,13 @@ function handle(req, res) {
 // Das Zertifikat ist selbst signiert (pi/setup.sh legt es an) – beim ersten Mal muss man die Warnung im Browser bestätigen.
 const server = http.createServer(handle);
 const CERT_DIR = '/etc/rover';
-let secure = null;
+// Mit echtem Let's-Encrypt-Zertifikat (pi/get-cert.sh) heißt die https-Adresse wie die Domain, z. B. goodrobot.live
+let secure = null, httpsHost = null;
 try {
-  secure = https.createServer({ key: fs.readFileSync(path.join(CERT_DIR, 'key.pem')), cert: fs.readFileSync(path.join(CERT_DIR, 'cert.pem')) }, handle);
+  const cert = fs.readFileSync(path.join(CERT_DIR, 'cert.pem'));
+  secure = https.createServer({ key: fs.readFileSync(path.join(CERT_DIR, 'key.pem')), cert }, handle);
+  const x = new (require('crypto').X509Certificate)(cert);
+  if (x.issuer !== x.subject) httpsHost = (x.subjectAltName || '').match(/DNS:([^,\s]+)/)?.[1] || null;
 } catch {}
 
 // ---------- WebSocket: Steuerung mit Totmannschalter ----------

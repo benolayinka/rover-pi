@@ -6,8 +6,8 @@ set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Bitte mit sudo starten"; exit 1; }
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SSID="${SSID:-rover}"
-PASS="${PASS:-goodrobot}"
+SSID="${SSID:-goodrobot.live}"
+PASS="${PASS:-goodrobot.live}"
 
 echo "==> Pakete"
 apt-get update

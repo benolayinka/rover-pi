@@ -197,7 +197,7 @@ async function setTalk(on) {
   if (on && !window.isSecureContext) {
     // Das Mikro gibt es nur über https → automatisch rüberwechseln (beim ersten Mal Zertifikatswarnung bestätigen)
     toast('Wechsle zu https fürs Mikro…');
-    setTimeout(() => location.href = 'https://' + location.hostname + '/', 600);
+    setTimeout(() => location.href = 'https://' + (cfg.httpsHost || location.hostname) + '/', 600);
     return;
   }
   if (on && !talkTrack) {
